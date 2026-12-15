@@ -88,8 +88,10 @@ start)
     GDK_BACKEND=x11 setsid -f ghostty --title="$TITLE" --window-width="$cols" \
       --window-height="$rows" -e tmux -L "$SOCK" -f "$OUT/tmux.conf" \
       new-session -s jt "$bin" >/dev/null 2>&1
-    for _ in $(seq 50); do [[ -n $(win 2>/dev/null) ]] && break; sleep 0.2; done
+    # The window is titled before its tmux server exists, and settle needs the server.
+    for _ in $(seq 50); do [[ -n $(win 2>/dev/null) ]] && t has-session -t jt 2>/dev/null && break; sleep 0.2; done
     [[ -n $(win) ]] || refuse "terminal window never appeared"
+    t has-session -t jt 2>/dev/null || refuse "tmux never started in the terminal window"
   fi
   settle
   text
@@ -149,6 +151,13 @@ size)
   settle
   t display -p '#{pane_width}x#{pane_height}'
   ;;
-stop) t kill-server 2>/dev/null || true ;;
+stop)
+  # tmux exits non-zero when its server dies, which Ghostty holds open as "Command Failed".
+  if pid=$(xdotool getwindowpid "$(win 2>/dev/null)" 2>/dev/null); then
+    kill "$pid"
+    for _ in $(seq 25); do kill -0 "$pid" 2>/dev/null || break; sleep 0.2; done
+  fi
+  t kill-server 2>/dev/null || true
+  ;;
 *) sed -n '/^## Commands/,/^## /p' "$(dirname "$0")/SKILL.md" ;;
 esac
