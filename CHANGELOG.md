@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.2.0
+### Added
+- jellytui grids show the top of the next row when there is more below, and Home shelves show the next tile cut off at the right edge, so a long season or shelf no longer looks finished.
+### Changed
+- jellytui grids whose covers are limited by the terminal's width fill the height with extra rows instead of leaving it blank.
+- Dependency updates.
+### Fixed
+- jellysink no longer remembers the wrong subtitle or audio track when mpv autoplays the next episode.
+- jellytui's search box has rounded corners like every other panel.
+
 ## 2.1.0
 ### Changed
 - jellytui shows a single panel with a spinner while a library, series or season loads, instead of an empty list beside an empty details pane.
