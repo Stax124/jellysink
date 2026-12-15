@@ -27,13 +27,9 @@ async fn live_smoke_test_against_the_real_session_bus() {
         shutdown: shutdown.clone(),
     });
     let _connection = zbus::connection::Builder::session()
-        .expect(NO_BUS)
         .serve_at(OBJECT_PATH, RootIface(shared.clone()))
-        .unwrap()
         .serve_at(OBJECT_PATH, PlayerIface(shared))
-        .unwrap()
         .name(bus_name.as_str())
-        .unwrap()
         .build()
         .await
         .expect(NO_BUS);
@@ -49,7 +45,7 @@ async fn live_smoke_test_against_the_real_session_bus() {
         )
         .await
         .unwrap();
-    let status: zbus::zvariant::OwnedValue = reply.body().deserialize().unwrap();
+    let status: zbus::OwnedVariant = reply.body().deserialize().unwrap();
     eprintln!("PlaybackStatus = {status:?}");
     assert_eq!(String::try_from(status).unwrap(), "Playing");
 
@@ -65,8 +61,8 @@ async fn live_smoke_test_against_the_real_session_bus() {
         )
         .await
         .unwrap();
-    let metadata: OwnedValue = reply.body().deserialize().unwrap();
-    let metadata = HashMap::<String, OwnedValue>::try_from(metadata).unwrap();
+    let metadata: OwnedVariant = reply.body().deserialize().unwrap();
+    let metadata = HashMap::<String, OwnedVariant>::try_from(metadata).unwrap();
     let length = metadata.get("mpris:length").expect("mpris:length");
     assert_eq!(length.value_signature().to_string(), "x", "{length:?}");
     assert_eq!(i64::try_from(length).unwrap(), 1_422_080_999);

@@ -11,7 +11,7 @@ use jellysink_core::ticks::{micros_to_ticks, ticks_to_micros};
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, watch};
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 const OBJECT_PATH: &str = "/org/mpris/MediaPlayer2";
 const BUS_NAME: &str = "org.mpris.MediaPlayer2.jellysink";
@@ -43,8 +43,8 @@ fn track_id(item_id: &str) -> OwnedObjectPath {
         .into()
 }
 
-fn owned(value: impl Into<Value<'static>>) -> OwnedValue {
-    OwnedValue::try_from(value.into()).expect("basic dbus values always convert")
+fn owned(value: impl Into<Variant<'static>>) -> OwnedVariant {
+    OwnedVariant::try_from(value.into()).expect("basic dbus values always convert")
 }
 
 struct RootIface(Arc<Shared>);
@@ -110,7 +110,7 @@ impl PlayerIface {
     }
 
     #[zbus(property)]
-    fn metadata(&self) -> HashMap<String, OwnedValue> {
+    fn metadata(&self) -> HashMap<String, OwnedVariant> {
         let mut map = HashMap::new();
         if let Some(now_playing) = &self.status().now_playing {
             map.insert(
@@ -329,10 +329,10 @@ pub(crate) async fn start(
         shutdown,
     });
     let build = async {
-        zbus::connection::Builder::session()?
-            .serve_at(OBJECT_PATH, RootIface(shared.clone()))?
-            .serve_at(OBJECT_PATH, PlayerIface(shared))?
-            .name(BUS_NAME)?
+        zbus::connection::Builder::session()
+            .serve_at(OBJECT_PATH, RootIface(shared.clone()))
+            .serve_at(OBJECT_PATH, PlayerIface(shared))
+            .name(BUS_NAME)
             .build()
             .await
     };

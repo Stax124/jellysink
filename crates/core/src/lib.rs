@@ -17,6 +17,10 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Both binaries speak TLS through the same rustls build, which has no default
 /// provider compiled in.
+#[expect(
+    deprecated,
+    reason = "ring lacks post-quantum key exchange; kept over aws-lc-rs for size"
+)]
 pub fn install_crypto_provider() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
