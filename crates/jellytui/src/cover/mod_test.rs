@@ -254,3 +254,66 @@ fn the_decoders_the_server_can_answer_with_are_compiled_in() {
         .expect("encoding a jpeg to decode");
     image::load_from_memory(jpeg.get_ref()).expect("jpeg");
 }
+
+/// `covers` holding a solid red cover for `item` at `size`, encoded by `picker`.
+fn red_cover(mut covers: Covers, picker: &Picker, item: &Item, size: Size) -> Covers {
+    let red = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        400,
+        400,
+        image::Rgb([255, 0, 0]),
+    ));
+    let protocol = picker.new_protocol(red, size, Resize::Fit(None)).unwrap();
+    covers.store(covers.key(item, size).unwrap(), Some(protocol));
+    covers
+}
+
+fn drawn_clipped(covers: &Covers, item: &Item) -> ratatui::buffer::Buffer {
+    crate::test_support::render_buffer(10, 8, |frame| {
+        covers.draw_clipped(frame, item, Rect::new(0, 0, 8, 6), Rect::new(0, 0, 8, 2));
+    })
+}
+
+fn untouched_below(buffer: &ratatui::buffer::Buffer, row: u16) -> bool {
+    (row..buffer.area.height)
+        .all(|y| (0..buffer.area.width).all(|x| buffer[(x, y)] == ratatui::buffer::Cell::default()))
+}
+
+#[test]
+fn a_clipped_cover_draws_its_top_rows_and_nothing_below() {
+    let picker = Picker::halfblocks();
+    let series = item("s1", Some("tag"));
+    let covers = red_cover(covers(), &picker, &series, Size::new(8, 6));
+    let buffer = drawn_clipped(&covers, &series);
+
+    let red = ratatui::style::Color::Rgb(255, 0, 0);
+    for y in 0..2 {
+        assert!(
+            (0..8).any(|x| buffer[(x, y)].fg == red || buffer[(x, y)].bg == red),
+            "row {y} of the visible strip shows no cover"
+        );
+    }
+    assert!(
+        untouched_below(&buffer, 2),
+        "the cover spilled past its strip"
+    );
+}
+
+#[test]
+fn a_protocol_that_cannot_clip_fills_the_strip_with_a_placeholder() {
+    let mut picker = Picker::halfblocks();
+    picker.set_protocol_type(ratatui_image::picker::ProtocolType::Sixel);
+    let series = item("s1", Some("tag"));
+    let covers = Covers::new(picker.clone(), CoverDisk::disabled());
+    let covers = red_cover(covers, &picker, &series, Size::new(8, 6));
+    let buffer = drawn_clipped(&covers, &series);
+
+    for y in 0..2 {
+        for x in 0..8 {
+            assert_eq!(buffer[(x, y)].bg, crate::view::DIM, "({x}, {y})");
+        }
+    }
+    assert!(
+        untouched_below(&buffer, 2),
+        "the placeholder spilled past its strip"
+    );
+}

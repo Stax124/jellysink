@@ -1,4 +1,5 @@
 use super::*;
+use crate::cover::Covers;
 use crate::test_support::{covers, item, render_buffer};
 use ratatui::buffer::Buffer;
 use serde_json::json;
@@ -18,6 +19,11 @@ fn full(target_rows: u16) -> Shape {
     Shape {
         target_rows,
         item_count: 200,
+        peeks: if target_rows == SHELF_ROWS {
+            Peek::Column
+        } else {
+            Peek::Row
+        },
     }
 }
 
@@ -46,15 +52,150 @@ fn draw_grid(items: Vec<Item>, area: Rect) -> (Buffer, Metrics) {
     let grid = metrics_for(area, &items, covers.font_size()).unwrap();
     let mut rows = Rows::default();
     rows.fill(items);
-    let buffer = render_buffer(area.width, area.height, |frame| {
+    (draw_rows(&rows, area, grid, &covers), grid)
+}
+
+fn draw_rows(rows: &Rows, area: Rect, grid: Metrics, covers: &Covers) -> Buffer {
+    render_buffer(area.width, area.height, |frame| {
         let view = View {
-            rows: &rows,
+            rows,
             metrics: Some(grid),
             focused: true,
         };
-        render(frame, area, Line::from(" Shows "), view, &covers);
-    });
-    (buffer, grid)
+        render(frame, area, Line::from(" Shows "), view, covers);
+    })
+}
+
+const RED: Color = Color::Rgb(255, 0, 0);
+
+/// Covers holding a solid red cover at `size` for every one of `items`.
+fn red_covers(items: &[Item], size: Size) -> Covers {
+    let picker = ratatui_image::picker::Picker::halfblocks();
+    let red = image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+        400,
+        400,
+        image::Rgb([255, 0, 0]),
+    ));
+    let mut covers = covers();
+    for item in items {
+        let protocol = picker
+            .new_protocol(red.clone(), size, ratatui_image::Resize::Fit(None))
+            .unwrap();
+        covers.store(covers.key(item, size).unwrap(), Some(protocol));
+    }
+    covers
+}
+
+fn episodes(count: usize) -> Vec<Item> {
+    (0..count)
+        .map(|index| {
+            item(json!({
+                "Id": index.to_string(), "Name": "e", "Type": "Episode",
+                "ImageTags": {"Primary": "tag"}
+            }))
+        })
+        .collect()
+}
+
+fn posters(count: usize) -> Vec<Item> {
+    (0..count)
+        .map(|index| item(json!({"Id": index.to_string(), "Name": "s", "Type": "Series"})))
+        .collect()
+}
+
+fn red_rows(buffer: &Buffer, rows: std::ops::Range<u16>) -> bool {
+    rows.into_iter().any(|y| {
+        (0..buffer.area.width).any(|x| buffer[(x, y)].fg == RED || buffer[(x, y)].bg == RED)
+    })
+}
+
+/// An overflowing level of thirty episodes, its grid and red covers for it.
+fn overflowing(area: Rect) -> (Rows, Metrics, Covers) {
+    let items = episodes(30);
+    let grid = metrics_for(area, &items, covers().font_size()).unwrap();
+    let covers = red_covers(&items, grid.cover);
+    let mut rows = Rows::default();
+    rows.fill(items);
+    (rows, grid, covers)
+}
+
+/// The row under the last full row's labels.
+fn under_full_rows(area: Rect, grid: &Metrics) -> u16 {
+    inner(area).y + grid.tile_height() * u16::try_from(grid.rows).unwrap()
+}
+
+#[test]
+fn an_overflowing_grid_shows_the_top_of_its_next_row_but_not_its_labels() {
+    let area = Rect::new(0, 0, 94, 40);
+    let (rows, grid, covers) = overflowing(area);
+    assert_eq!(grid.peek, Peek::Row, "{grid:?}");
+    let buffer = draw_rows(&rows, area, grid, &covers);
+
+    let ruled = (0..area.height)
+        .filter(|y| (0..area.width).any(|x| buffer[(x, *y)].symbol() == TRACK))
+        .count();
+    assert_eq!(ruled, grid.rows, "the peek drew a label: {grid:?}");
+    let strip = under_full_rows(area, &grid)..inner(area).bottom();
+    assert!(red_rows(&buffer, strip), "nothing of the next row shows");
+}
+
+#[test]
+fn a_peeking_row_never_shows_its_labels_whatever_the_size() {
+    // A labelled peek reads as a finished row the cursor could step onto.
+    for width in [80, 102, 140] {
+        for height in 20..=60 {
+            let area = Rect::new(0, 0, width, height);
+            for items in [episodes(40), posters(40)] {
+                let (buffer, grid) = draw_grid(items, area);
+                let ruled = (0..height)
+                    .filter(|y| (0..width).any(|x| buffer[(x, *y)].symbol() == TRACK))
+                    .count();
+                assert_eq!(ruled, grid.rows, "{grid:?} in {area:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_grid_scrolled_to_its_last_row_draws_nothing_below_it() {
+    let area = Rect::new(0, 0, 94, 40);
+    let (mut rows, grid, covers) = overflowing(area);
+    rows.offset = rows.items.len().div_ceil(grid.columns) - grid.rows;
+    let buffer = draw_rows(&rows, area, grid, &covers);
+
+    assert!(red_rows(&buffer, inner(area).y..inner(area).y + 1));
+    let strip = under_full_rows(area, &grid)..inner(area).bottom();
+    assert!(
+        !red_rows(&buffer, strip),
+        "a row past the last one was drawn"
+    );
+}
+
+#[test]
+fn a_shelf_hangs_from_the_left_and_fills_to_the_edge() {
+    let area = Rect::new(0, 0, 160, 22);
+    let items = episodes(30);
+    let shelf = shelf_metrics_for(area, &items, covers().font_size()).unwrap();
+    assert_eq!(shelf.peek, Peek::Column, "{shelf:?}");
+    let covers = red_covers(&items, shelf.cover);
+    let mut rows = Rows::default();
+    rows.fill(items);
+    let buffer = draw_rows(&rows, area, shelf, &covers);
+
+    let rule = rule_row(&buffer);
+    let ruled: Vec<u16> = (0..area.width)
+        .filter(|x| buffer[(*x, rule)].symbol() == TRACK)
+        .collect();
+    assert_eq!(
+        ruled.first(),
+        Some(&inner(area).x),
+        "{shelf:?} is not hung left"
+    );
+    assert_eq!(
+        ruled.last(),
+        Some(&(inner(area).right() - 1)),
+        "{shelf:?} leaves its right edge blank"
+    );
 }
 
 /// The first row the progress rule under a cover is drawn on.
@@ -97,6 +238,7 @@ fn scrolling_moves_by_the_least_that_brings_the_cursor_back_on_screen() {
         columns: 5,
         rows: 3,
         cover: Size::new(16, 12),
+        peek: Peek::None,
     };
     assert_eq!(
         scroll_to(0, 7, &grid),
@@ -166,6 +308,7 @@ fn a_level_too_short_to_fill_the_grid_reserves_no_row_for_what_it_has_not_got() 
     let shape = Shape {
         target_rows: TARGET_ROWS,
         item_count: 3,
+        peeks: Peek::Row,
     };
     let short = metrics(area, 16.0 / 9.0, FONT_SIZE, shape);
     let packed = metrics(area, 16.0 / 9.0, FONT_SIZE, full(TARGET_ROWS));
@@ -233,8 +376,8 @@ fn every_tile_a_grid_reports_fits_however_short_the_area_is() {
     // `render` skips a tile taller than its area, so a cover sized past the
     // height leaves a grid on a small terminal blank with a live cursor.
     for target_rows in [SHELF_ROWS, TARGET_ROWS] {
-        for width in [80, 88, 94] {
-            for height in 8..=30 {
+        for width in [80, 88, 94, 100, 140] {
+            for height in 8..=70 {
                 for aspect in [2.0 / 3.0, 16.0 / 9.0] {
                     let area = Rect::new(0, 0, width, height);
                     let grid = metrics(area, aspect, FONT_SIZE, full(target_rows));
@@ -248,6 +391,19 @@ fn every_tile_a_grid_reports_fits_however_short_the_area_is() {
                         "{grid:?} overruns {area:?}"
                     );
                     assert!(grid.columns > 1, "{grid:?} in {area:?}");
+                    let unpeeked = layout(area, aspect, FONT_SIZE, full(target_rows));
+                    let floor = minimum_cover_width(aspect);
+                    assert!(
+                        unpeeked.cover.width < floor || grid.cover.width >= floor,
+                        "{grid:?} shrank under the width floor in {area:?}"
+                    );
+                    // Shorter, the strip would cost over a third of a cover.
+                    if grid.peek == Peek::Row && height >= 20 {
+                        assert!(
+                            height - grid.tile_height() * rows >= PEEK,
+                            "{grid:?} leaves no strip for the next row in {area:?}"
+                        );
+                    }
                 }
             }
         }
@@ -269,6 +425,48 @@ fn a_grid_too_short_for_the_floor_spends_the_width_on_more_tiles() {
             "{grid:?} leaves room for another tile"
         );
     }
+}
+
+#[test]
+fn a_grid_peeks_exactly_when_the_level_has_rows_past_the_page() {
+    let area = Rect::new(0, 0, 94, 40);
+    for aspect in [2.0 / 3.0, 16.0 / 9.0] {
+        for item_count in 1..=60 {
+            let shape = Shape {
+                target_rows: TARGET_ROWS,
+                item_count,
+                peeks: Peek::Row,
+            };
+            let grid = metrics(area, aspect, FONT_SIZE, shape);
+            let overflows = item_count.div_ceil(grid.columns) > grid.rows;
+            assert_eq!(
+                grid.peek == Peek::Row,
+                overflows,
+                "{item_count} items: {grid:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shelf_past_a_screenful_cuts_the_next_tile_at_the_edge() {
+    let episodes: Vec<Item> = (0..30)
+        .map(|index| item(json!({"Id": index.to_string(), "Name": "e", "Type": "Episode"})))
+        .collect();
+    let area = Rect::new(0, 0, 160, 22);
+    let shelf = shelf_metrics_for(area, &episodes, FONT_SIZE).unwrap();
+    let used = (shelf.cover.width + GAP) * columns(&shelf);
+    assert_eq!(
+        shelf.peek == Peek::Column,
+        inner(area).width.saturating_sub(used) >= MIN_PEEK_WIDTH,
+        "{shelf:?}"
+    );
+    let one = shelf_metrics_for(area, &episodes[..1], FONT_SIZE).unwrap();
+    assert_eq!(
+        one.peek,
+        Peek::None,
+        "nothing past the screenful to peek at"
+    );
 }
 
 #[test]

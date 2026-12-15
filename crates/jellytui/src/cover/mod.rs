@@ -5,12 +5,15 @@ mod disk;
 
 pub(crate) use disk::CoverDisk;
 
+use crate::view::DIM;
 use color_eyre::eyre::{Result, WrapErr};
 use jellysink_core::jellyfin::auth::Api;
 use jellysink_core::jellyfin::model::{ImageType, Item};
 use ratatui::Frame;
 use ratatui::backend::WindowSize;
 use ratatui::layout::{Rect, Size};
+use ratatui::style::Style;
+use ratatui::widgets::Block;
 use ratatui_image::FilterType;
 use ratatui_image::FontSize;
 use ratatui_image::Image;
@@ -101,11 +104,25 @@ impl Covers {
 
     /// Draws `item`'s cover into `area` if it has arrived, and nothing if not.
     pub(super) fn draw(&self, frame: &mut Frame, item: &Item, area: Rect) {
-        if let Some(protocol) = self
+        self.draw_clipped(frame, item, area, area);
+    }
+
+    /// Draws the cover for `area` into the part of it that is `visible`, keyed
+    /// at the full size so scrolling the rest into view reuses it.
+    pub(super) fn draw_clipped(&self, frame: &mut Frame, item: &Item, area: Rect, visible: Rect) {
+        let Some(protocol) = self
             .key(item, area.as_size())
             .and_then(|key| self.protocol(&key))
-        {
+        else {
+            return;
+        };
+        if visible == area {
             frame.render_widget(Image::new(protocol), area);
+        } else if matches!(protocol, Protocol::Sixel(_) | Protocol::ITerm2(_)) {
+            // Both draw nothing into an area smaller than the image.
+            frame.render_widget(Block::new().style(Style::default().bg(DIM)), visible);
+        } else {
+            frame.render_widget(Image::new(protocol).allow_clipping(true), visible);
         }
     }
 

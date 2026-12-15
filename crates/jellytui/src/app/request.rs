@@ -83,7 +83,7 @@ impl App {
             rows.items
                 .iter()
                 .skip(rows.offset * metrics.columns)
-                .take(metrics.page())
+                .take(metrics.drawn())
                 .filter_map(move |item| self.covers.key(item, metrics.cover))
         })
     }

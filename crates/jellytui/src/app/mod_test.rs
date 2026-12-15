@@ -306,6 +306,32 @@ fn tile(id: &str) -> Item {
 }
 
 #[test]
+fn a_peeking_tile_asks_for_its_cover_at_the_size_it_scrolls_in_at() {
+    let mut app = app();
+    app.viewport = Size::new(120, 40);
+    let tiles: Vec<Item> = (0..30).map(|index| tile(&index.to_string())).collect();
+    app.shelf_mut(HomePane::Resume).fill(tiles.clone());
+    let metrics = app.shelf_metrics(HomePane::Resume).unwrap();
+    assert_eq!(metrics.peek, grid::Peek::Column, "{metrics:?}");
+    let peeking = app
+        .covers
+        .key(&tiles[metrics.columns], metrics.cover)
+        .unwrap();
+    assert!(app.visible_covers().contains(&peeking));
+
+    for _ in 0..metrics.columns {
+        app.apply(Intent::Right);
+    }
+    app.rescroll();
+    assert_eq!(
+        app.shelf(HomePane::Resume).offset,
+        1,
+        "the peek is not on screen whole"
+    );
+    assert!(app.visible_covers().contains(&peeking));
+}
+
+#[test]
 fn search_results_are_a_grid_the_arrows_move_through() {
     let mut app = app();
     app.viewport = Size::new(120, 40);
