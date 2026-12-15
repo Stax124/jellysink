@@ -96,7 +96,7 @@ How Jellyfin stream indexes map to mpv tracks, and how a picked track survives i
 
 `adopt_mpv_track` (`runtime/playback/tracks.rs`):
 
-1. Return while `Runtime::loading` is up or nothing is current; a loading file reports neither the old nor the new selection.
+1. Return while `Runtime::loading` or `Runtime::between_files` is up, or nothing is current. `between_files` runs from mpv's `start-file` to `file-loaded` and covers mpv's own autoplay, which raises no load: until `adopt_playlist_pos`, `current` is the previous episode, and mapping the new file's `sid` against its streams remembers whatever the previous episode had at that id.
 2. Live value equal to `settled` → nothing happened.
 3. `Unresolved` → return; `Off` → `-1`; `Id(n)` → map back.
 4. An id that maps to nothing (a sidecar the user loaded, external audio mpv found) becomes the new baseline so the event stops re-firing; nothing is reported or remembered.
@@ -122,6 +122,8 @@ Subtitles check `external_subtitle_track_ids` before the embedded map; the order
 
 - `sid`/`aid` answer `false` or `"no"` for off and `"auto"` before mpv decides; only a number is a selection.
 - `sub-add` appends a track above the embedded numbering **and selects it**.
+- A `sid`/`aid` change can arrive between `start-file` and `file-loaded`, and reading the property then already returns the new file's pick (`runtime/playback/mpv_integration_test.rs`).
+- A `sid` set at runtime carries into the next file, unless it was set back to mpv's own pick; then the next file auto-selects, often a different id.
 - `observe_property` echoes its id; jellysink matches on the property name, so the two ids only have to differ.
 - Embedded track ids are 1-based and in file order, per type; external audio gets no track.
 

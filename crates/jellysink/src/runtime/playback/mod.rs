@@ -147,6 +147,7 @@ impl Runtime {
             mpv.quit().await;
         }
         self.current = None;
+        self.between_files = false;
         self.external_subtitle_track_ids.clear();
         self.audio.settled = SelectedTrack::Unresolved;
         self.subtitle.settled = SelectedTrack::Unresolved;

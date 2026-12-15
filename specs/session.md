@@ -128,6 +128,7 @@ backoff = (backoff * 2).min(BACKOFF_MAX)
 - **Every `play_loading` gets exactly one outcome**, so a client can wait on its own command with no timeout. The status is published before the event. A failure's `error` goes through `redact_api_key`, since error chains can carry a stream URL.
 - **Every step that raises a load must settle it on failure.** A failed `playlist-next`/`-prev` emits no `file-loaded`, so the load would stay up and every later end-file be ignored, killing autoplay until restart.
 - **`start_current` raises it before preparing**, possibly with no mpv yet, because `PlayerStatus::loading` reports it to clients (`specs/tui.md`). `playlist-prev` raises it with no item: the window adopts on `file-loaded`.
+- **`Runtime::between_files` is the track-change half of that gate for files we did not ask for** (mpv's autoplay, an OSC jump): raised on `start-file`, dropped on `file-loaded` and in `stop_playback`. It carries no outcome, so it stays out of `Load` (`specs/tracks.md`).
 - **A stop needs no gate**: `stop_playback` runs within one `select!` arm and drops the `MpvSession` with its queued events.
 
 `end_file_action` (`runtime/window.rs`):

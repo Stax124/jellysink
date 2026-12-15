@@ -66,6 +66,7 @@ Design notes live in `specs/`: `playlist.md` (queue, episode fetching, handing i
 - **`tempfile::TempDir` for anything touching the filesystem.**
 - **Tests that answer for an external program go in their own file**, so a missing program fails one module:
   - `crates/jellysink/src/mpv/integration_test.rs` — real mpv behaviour we depend on but cannot fake; add a case when a bug turns out to be mpv not doing what we assumed. Plays `crates/jellysink/tests/fixtures/sample.mkv` (regenerate with `make-fixtures.sh` beside it).
+  - `crates/jellysink/src/runtime/playback/mpv_integration_test.rs` — `Runtime` fed real mpv events across an autoplay, `sample.mkv` into `reordered.mkv`.
   - `crates/jellysink/src/daemon/mpris_integration_test.rs` — a live D-Bus session.
   - `crates/core/src/jellyfin/integration_test.rs` (`Api` calls) and `crates/jellysink/src/runtime/jellyfin_integration_test.rs` (daemon end to end) — against the `testserver/start.sh` server (Jellyfin 12.1, one series of 106 episodes from `testserver/episodes.tsv`).
 - **Bounded waits only.** Wait on a channel, readiness signal, or a retry that fails for real at the end; never a bare sleep or an unbounded `while !path.exists()` poll.

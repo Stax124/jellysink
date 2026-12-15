@@ -54,6 +54,9 @@ pub(super) struct Runtime {
     /// Gates mpv's `end-file` and track changes while we are the ones replacing
     /// the file.
     pub(super) loading: Option<Load>,
+    /// Between mpv's `start-file` and `file-loaded`, including mpv's own
+    /// autoplay: `current` still describes the previous file.
+    pub(super) between_files: bool,
     /// `run_session` is between its connect and its end.
     pub(super) server_connected: bool,
     /// When true, playlist stubs leave the token off their URLs — mpv persists
@@ -100,6 +103,7 @@ impl Runtime {
             subtitle: TrackState::default(),
             report_tx,
             loading: None,
+            between_files: false,
             server_connected: false,
             mpv_auth_header_set: false,
             pending_start_ticks: None,
@@ -255,6 +259,7 @@ impl Runtime {
 
     pub(super) async fn on_mpv_event(&mut self, ev: MpvEvent) {
         match ev {
+            MpvEvent::StartFile => self.between_files = true,
             MpvEvent::FileLoaded => self.on_file_loaded().await,
             MpvEvent::TrackChanged(kind) => self.adopt_mpv_track(kind).await,
             MpvEvent::EndFile { reason } => self.on_end_file(reason).await,
@@ -265,6 +270,7 @@ impl Runtime {
     /// Adopts whatever mpv actually loaded, since the user may have jumped in
     /// the playlist selector rather than us asking for this file.
     async fn on_file_loaded(&mut self) {
+        self.between_files = false;
         if let Err(e) = self.adopt_playlist_pos().await {
             tracing::warn!("adopt playlist: {e:#}");
         }

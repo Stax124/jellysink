@@ -77,6 +77,9 @@ pub(crate) enum MpvEvent {
     EndFile {
         reason: EndFileReason,
     },
+    /// mpv began opening a file; whatever it selects until `file-loaded`
+    /// belongs to that file, not the one the runtime has as current.
+    StartFile,
     FileLoaded,
     /// mpv's selected track changed. Carries no track id on purpose: this is
     /// handled a whole file load later, so the runtime re-reads `aid`/`sid`.
@@ -91,6 +94,7 @@ impl MpvEvent {
             "end-file" => Some(Self::EndFile {
                 reason: EndFileReason::parse(message.get("reason").and_then(Value::as_str)),
             }),
+            "start-file" => Some(Self::StartFile),
             "file-loaded" => Some(Self::FileLoaded),
             "property-change" => {
                 let property = message.get("name").and_then(Value::as_str)?;

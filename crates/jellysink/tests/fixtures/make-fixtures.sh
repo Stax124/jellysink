@@ -31,6 +31,11 @@ ffmpeg -v error -y \
     -metadata:s:s:1 language=ces -metadata:s:s:1 title="Czech" \
     sample.mkv
 
+# sample.mkv with its subtitles in the other order (sid 1 Czech, sid 2 English,
+# still the default): a next episode that numbers its tracks differently.
+ffmpeg -v error -y -i sample.mkv -map 0:v -map 0:a -map 0:s:1 -map 0:s:0 -c copy \
+    -disposition:s:0 0 -disposition:s:1 default reordered.mkv
+
 # The external subtitle `sub_add` loads; a third sid on top of the two above.
 printf '1\n00:00:00,000 --> 00:00:03,000\nexternal subtitle\n\n' >external.srt
 
